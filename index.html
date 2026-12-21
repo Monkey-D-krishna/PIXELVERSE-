@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pixel Universe</title>
+<meta property="og:title" content="Pixel Universe">
+<meta property="og:description" content="Pick a photo and touch it">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:sans-serif;color:#e8ddc8}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+label{pointer-events:auto;background:#e8ddc8;color:#000;padding:14px 28px;border-radius:30px;cursor:pointer}
+#ui.done{justify-content:flex-end;padding-bottom:calc(20px + env(safe-area-inset-bottom));box-sizing:border-box}
+h1{margin:0;letter-spacing:2px}p{text-align:center;line-height:1.6}
+button{pointer-events:auto;display:none;font:inherit;background:#222;color:#e8ddc8;border:1px solid #e8ddc8;padding:10px 18px;border-radius:30px}
+small{margin-top:24px;opacity:.6;text-align:center;line-height:1.6}
+.done button{display:block;margin-top:10px;opacity:.8}
+.done h1,.done p,.done small{display:none}
+.done label{opacity:.75;padding:10px 18px}
+input{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+<canvas id="c"></canvas>
+<div id="ui"><h1>✨ Pixel Universe</h1><p id="msg">Turn any photo into living text art.<br>Choose a photo, then touch and drag.</p>
+<label>Choose photo<input type="file" id="file" accept="image/*"></label>
+<button id="save">Save picture</button>
+<small>Your photo stays on your device.<br>Made by Krishna Jaiswal</small></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),ui=document.getElementById('ui'),msg=document.getElementById('msg');
+const CHARS=' .:-=+*#%@',touches=new Map();
+let img,dots=[],W,H,cell;
+
+function build(){
+  const r=window.devicePixelRatio||1;
+  W=innerWidth;H=innerHeight;c.width=W*r;c.height=H*r;x.setTransform(r,0,0,r,0,0);
+  if(!img)return;
+  const k=Math.min(W/img.width,H/img.height),w=img.width*k,h=img.height*k;
+  cell=Math.max(4,w/90);
+  const cols=Math.floor(w/cell),rows=Math.floor(h/cell),s=document.createElement('canvas');
+  s.width=cols;s.height=rows;
+  const g=s.getContext('2d');g.drawImage(img,0,0,cols,rows);
+  const d=g.getImageData(0,0,cols,rows).data;
+  dots=[];
+  for(let i=0;i<cols*rows;i++){
+    const v=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2],ch=CHARS[Math.floor(v*CHARS.length/256)];
+    if(ch===' ')continue;
+    const l=Math.min(255,70+v);
+    dots.push({ch,col:`rgb(${l|0},${l*.93|0},${l*.8|0})`,
+      hx:(W-w)/2+(i%cols)*cell,hy:(H-h)/2+Math.floor(i/cols)*cell,
+      x:Math.random()*W,y:Math.random()*H,vx:0,vy:0});
+  }
+}
+function loop(){
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  x.font=`bold ${cell*1.35}px monospace`;x.textBaseline='top';
+  for(const p of dots){
+    for(const [tx,ty] of touches.values()){
+      const dx=p.x-tx,dy=p.y-ty,q=Math.hypot(dx,dy)||1;
+      if(q<70){const f=(70-q)/70*5;p.vx+=dx/q*f+Math.random()-.5;p.vy+=dy/q*f+Math.random()-.5}
+    }
+    p.vx=(p.vx+(p.hx-p.x)*.04)*.86;p.vy=(p.vy+(p.hy-p.y)*.04)*.86;
+    p.x+=p.vx;p.y+=p.vy;
+    x.fillStyle=p.col;x.fillText(p.ch,p.x,p.y);
+  }
+  requestAnimationFrame(loop);
+}
+const move=e=>touches.set(e.pointerId,[e.clientX,e.clientY]),up=e=>touches.delete(e.pointerId);
+c.onpointerdown=move;
+c.onpointermove=e=>{if(touches.has(e.pointerId))move(e)};
+c.onpointerup=c.onpointercancel=up;
+document.getElementById('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader(),i=new Image();
+  i.onload=()=>{img=i;touches.clear();ui.className='done';build()};
+  i.onerror=()=>{ui.className='';msg.textContent='Could not open that file. Try a JPG or PNG.'};
+  rd.onload=()=>i.src=rd.result;rd.readAsDataURL(f);
+};
+let lastW=innerWidth;
+onresize=()=>{if(innerWidth!==lastW){lastW=innerWidth;build()}};
+document.getElementById('save').onclick=()=>c.toBlob(b=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='pixel_universe.png';a.click();
+});
+build();loop();
+</script>
